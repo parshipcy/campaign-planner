@@ -1,0 +1,148 @@
+:root {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #1c1917;
+  background: #f5f1ea;
+  line-height: 1.45;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.subheading {
+  margin: 0.15rem 0 0;
+  font-size: 1rem;
+  color: #57534e;
+}
+
+.role-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.role-switch select {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #d6d3d1;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.blocked {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+
+input,
+select.field {
+  padding: 0.45rem 0.5rem;
+  border: 1px solid #d6d3d1;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+button {
+  margin-top: 0.9rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: 6px;
+  background: #1e3a5f;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+
+.plan-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.plan-list li {
+  padding: 0.7rem 0;
+  border-top: 1px solid #e7e5e4;
+}
+
+.status {
+  display: inline-block;
+  margin-left: 0.4rem;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: #e7e5e4;
+}
+
+.empty {
+  color: #78716c;
+}
+
+@media (max-width: 640px) {
+  .header,
+  .form-grid {
+    grid-template-columns: 1fr;
+    display: grid;
+  }
+
+  .span-2 {
+    grid-column: span 1;
+  }
+}
