@@ -1,8 +1,9 @@
 import { randomUUID } from "crypto";
 import { Router } from "express";
 import { appendAudit, touchPlan } from "../audit";
+import { generateRecommendations } from "../recommend";
 import { mutateDb, readDb } from "../store";
-import type { Brief, CampaignPlan } from "../types";
+import type { Brief, CampaignPlan, ChannelOption } from "../types";
 
 export const plansRouter = Router();
 
@@ -37,17 +38,33 @@ plansRouter.get("/", (_req, res) => {
   res.json({ plans: db.plans });
 });
 
-plansRouter.get("/:id", (req, res) => {
-  const db = readDb();
-  const plan = db.plans.find((p) => p.id === req.params.id);
-  if (!plan) {
+plansRouter.get("/:id", async (req, res) => {
+  const existing = readDb().plans.find((p) => p.id === req.params.id);
+  if (!existing) {
     res.status(404).json({ error: "Plan not found" });
     return;
   }
-  res.json({ plan });
+
+  if (existing.status === "draft" && existing.options.length === 0) {
+    const plan = await mutateDb((db) => {
+      const found = db.plans.find((p) => p.id === req.params.id);
+      if (!found) return null;
+      found.options = generateRecommendations(found.brief);
+      touchPlan(found);
+      return found;
+    });
+    if (!plan) {
+      res.status(404).json({ error: "Plan not found" });
+      return;
+    }
+    res.json({ plan });
+    return;
+  }
+
+  res.json({ plan: existing });
 });
 
-plansRouter.post("/", (req, res) => {
+plansRouter.post("/", async (req, res) => {
   const user = req.user;
   if (!user) {
     res.status(401).json({ error: "Not authenticated" });
@@ -68,11 +85,11 @@ plansRouter.post("/", (req, res) => {
     createdAt: now,
     updatedAt: now,
     brief,
-    options: [],
+    options: generateRecommendations(brief),
     assets: [],
   };
 
-  mutateDb((db) => {
+  await mutateDb((db) => {
     db.plans.push(plan);
     appendAudit(db, user, "plan_created", plan.id);
     touchPlan(plan);
@@ -80,3 +97,60 @@ plansRouter.post("/", (req, res) => {
 
   res.status(201).json({ plan });
 });
+
+plansRouter.patch("/:id/options/:optionId", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const patch = parseOptionPatch(req.body);
+  if (!patch) {
+    res.status(400).json({ error: "Invalid option update" });
+    return;
+  }
+
+  const result = await mutateDb((db) => {
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    if (plan.status !== "draft") {
+      return { status: 409 as const, error: "Plan is locked after approval" };
+    }
+
+    const option = plan.options.find((item) => item.id === req.params.optionId);
+    if (!option) return { status: 404 as const, error: "Option not found" };
+
+    if (patch.budget !== undefined) option.budget = patch.budget;
+    if (patch.selected !== undefined) option.selected = patch.selected;
+    appendAudit(db, user, "option_updated", plan.id);
+    touchPlan(plan);
+    return { status: 200 as const, plan };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json({ plan: result.plan });
+});
+
+function parseOptionPatch(
+  body: unknown,
+): Partial<Pick<ChannelOption, "budget" | "selected">> | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  const patch: Partial<Pick<ChannelOption, "budget" | "selected">> = {};
+
+  if ("budget" in b) {
+    const budget = Number(b.budget);
+    if (!Number.isFinite(budget) || budget < 0) return null;
+    patch.budget = budget;
+  }
+  if ("selected" in b) {
+    if (typeof b.selected !== "boolean") return null;
+    patch.selected = b.selected;
+  }
+  if (patch.budget === undefined && patch.selected === undefined) return null;
+  return patch;
+}

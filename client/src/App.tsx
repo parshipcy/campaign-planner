@@ -1,5 +1,8 @@
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api, ApiError, getStoredUserId, setStoredUserId } from "./api";
+import { formatInr } from "./estimates";
+import { Recommendations } from "./Recommendations";
+import { Stepper } from "./Stepper";
 import type { Brief, CampaignPlan, User } from "./types";
 import "./App.css";
 
@@ -17,10 +20,21 @@ function App() {
   const [users, setUsers] = useState<User[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [plans, setPlans] = useState<CampaignPlan[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [brief, setBrief] = useState<Brief>(emptyBrief);
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const budgetTimers = useRef<Record<string, number>>({});
+
+  const selectedPlan =
+    plans.find((plan) => plan.id === selectedPlanId) ?? null;
+
+  function replacePlan(next: CampaignPlan) {
+    setPlans((current) =>
+      current.map((plan) => (plan.id === next.id ? next : plan)),
+    );
+  }
 
   async function loadSession(userId: string) {
     setError(null);
@@ -32,6 +46,7 @@ function App() {
       if (me.user.role !== "marketing") {
         setBlocked(true);
         setPlans([]);
+        setSelectedPlanId(null);
         return;
       }
       const data = await api<{ plans: CampaignPlan[] }>("/api/plans");
@@ -40,6 +55,7 @@ function App() {
       if (err instanceof ApiError && err.status === 403) {
         setBlocked(true);
         setPlans([]);
+        setSelectedPlanId(null);
         return;
       }
       setError(err instanceof Error ? err.message : "Failed to load");
@@ -55,6 +71,25 @@ function App() {
     void loadSession(getStoredUserId());
   }, []);
 
+  async function openPlan(planId: string) {
+    setError(null);
+    setSelectedPlanId(planId);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(`/api/plans/${planId}`);
+      replacePlan(data.plan);
+      setPlans((current) => {
+        if (current.some((plan) => plan.id === data.plan.id)) {
+          return current.map((plan) =>
+            plan.id === data.plan.id ? data.plan : plan,
+          );
+        }
+        return [data.plan, ...current];
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load plan");
+    }
+  }
+
   async function onCreate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -65,6 +100,7 @@ function App() {
         body: JSON.stringify(brief),
       });
       setPlans((current) => [data.plan, ...current]);
+      setSelectedPlanId(data.plan.id);
       setBrief({ ...emptyBrief, title: "" });
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
@@ -74,6 +110,43 @@ function App() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function patchOption(
+    optionId: string,
+    body: { budget?: number; selected?: boolean },
+  ) {
+    if (!selectedPlanId) return;
+    setError(null);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(
+        `/api/plans/${selectedPlanId}/options/${optionId}`,
+        { method: "PATCH", body: JSON.stringify(body) },
+      );
+      replacePlan(data.plan);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update option");
+    }
+  }
+
+  function onBudgetLocal(optionId: string, budget: number) {
+    if (!selectedPlan) return;
+    replacePlan({
+      ...selectedPlan,
+      options: selectedPlan.options.map((option) =>
+        option.id === optionId ? { ...option, budget } : option,
+      ),
+    });
+  }
+
+  function onSelectedLocal(optionId: string, selected: boolean) {
+    if (!selectedPlan) return;
+    replacePlan({
+      ...selectedPlan,
+      options: selectedPlan.options.map((option) =>
+        option.id === optionId ? { ...option, selected } : option,
+      ),
+    });
   }
 
   return (
@@ -110,6 +183,8 @@ function App() {
         </section>
       ) : (
         <>
+          <Stepper plan={selectedPlan} />
+
           <section className="panel">
             <h2>New brief</h2>
             <form className="form-grid" onSubmit={onCreate}>
@@ -184,7 +259,7 @@ function App() {
                 />
               </label>
               <label>
-                Paid budget (USD)
+                Paid budget (INR)
                 <input
                   type="number"
                   min={0}
@@ -203,6 +278,24 @@ function App() {
             </form>
           </section>
 
+          {selectedPlan && selectedPlan.options?.length > 0 ? (
+            <Recommendations
+              plan={selectedPlan}
+              onToggle={(optionId, selected) => {
+                onSelectedLocal(optionId, selected);
+                void patchOption(optionId, { selected });
+              }}
+              onBudget={(optionId, budget) => {
+                if (!Number.isFinite(budget) || budget < 0) return;
+                onBudgetLocal(optionId, budget);
+                window.clearTimeout(budgetTimers.current[optionId]);
+                budgetTimers.current[optionId] = window.setTimeout(() => {
+                  void patchOption(optionId, { budget });
+                }, 400);
+              }}
+            />
+          ) : null}
+
           <section className="panel">
             <h2>Plans</h2>
             {plans.length === 0 ? (
@@ -211,12 +304,22 @@ function App() {
               <ul className="plan-list">
                 {plans.map((plan) => (
                   <li key={plan.id}>
-                    <strong>{plan.brief.title}</strong>
-                    <span className="status">{plan.status}</span>
-                    <div>
-                      {plan.brief.program} · {plan.brief.eventType} · $
-                      {plan.brief.paidBudget}
-                    </div>
+                    <button
+                      type="button"
+                      className={
+                        plan.id === selectedPlanId
+                          ? "plan-link current-plan"
+                          : "plan-link"
+                      }
+                      onClick={() => void openPlan(plan.id)}
+                    >
+                      <strong>{plan.brief.title}</strong>
+                      <span className="status">{plan.status}</span>
+                      <div>
+                        {plan.brief.program} · {plan.brief.eventType} ·{" "}
+                        {formatInr(plan.brief.paidBudget)}
+                      </div>
+                    </button>
                   </li>
                 ))}
               </ul>

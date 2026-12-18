@@ -39,9 +39,15 @@ export function writeDb(db: Database): void {
   fs.writeFileSync(DB_PATH, JSON.stringify(toSave, null, 2));
 }
 
-export function mutateDb<T>(fn: (db: Database) => T): T {
-  const db = readDb();
-  const result = fn(db);
-  writeDb(db);
-  return result;
+let writeChain: Promise<unknown> = Promise.resolve();
+
+export function mutateDb<T>(fn: (db: Database) => T): Promise<T> {
+  const run = writeChain.then(() => {
+    const db = readDb();
+    const result = fn(db);
+    writeDb(db);
+    return result;
+  });
+  writeChain = run.catch(() => undefined);
+  return run;
 }

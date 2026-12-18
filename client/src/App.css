@@ -14,7 +14,7 @@ body {
 }
 
 .app {
-  max-width: 880px;
+  max-width: 1080px;
   margin: 0 auto;
   padding: 1.5rem;
 }
@@ -117,11 +117,6 @@ button:disabled {
   margin: 0.5rem 0 0;
 }
 
-.plan-list li {
-  padding: 0.7rem 0;
-  border-top: 1px solid #e7e5e4;
-}
-
 .status {
   display: inline-block;
   margin-left: 0.4rem;
@@ -133,6 +128,133 @@ button:disabled {
 
 .empty {
   color: #78716c;
+}
+
+.hint {
+  margin: 0 0 1rem;
+  color: #57534e;
+  font-size: 0.9rem;
+}
+
+.stepper {
+  display: flex;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  font-size: 0.8rem;
+}
+
+.stepper li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  text-align: center;
+  padding: 0.4rem;
+  border-radius: 999px;
+  background: #e7e5e4;
+  color: #57534e;
+}
+
+.stepper .current {
+  background: #1e3a5f;
+  color: #fff;
+}
+
+.stepper .done {
+  background: #15803d;
+  color: #fff;
+}
+
+.stepper .tick {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.option-card {
+  border: 1px solid #e7e5e4;
+  border-radius: 8px;
+  padding: 0.85rem;
+  background: #fafaf9;
+}
+
+.option-card.selected {
+  border-color: #1e3a5f;
+  background: #fff;
+}
+
+.option-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.cpr {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: #57534e;
+}
+
+.option-card p {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+.estimate {
+  margin-bottom: 0 !important;
+  color: #44403c;
+}
+
+.totals {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.totals.on-track {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.totals.behind {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+}
+
+.plan-list li {
+  padding: 0;
+  border-top: 1px solid #e7e5e4;
+}
+
+.plan-link {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.7rem 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  border-radius: 0;
+}
+
+.plan-link.current-plan {
+  background: #f5f1ea;
 }
 
 @media (max-width: 640px) {

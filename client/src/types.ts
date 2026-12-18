@@ -24,6 +24,16 @@ export interface Brief {
   paidBudget: number;
 }
 
+export interface ChannelOption {
+  id: string;
+  channel: string;
+  audience: string;
+  reason: string;
+  budget: number;
+  costPerRegistration: number;
+  selected: boolean;
+}
+
 export interface CampaignPlan {
   id: string;
   status: PlanStatus;
@@ -31,4 +41,5 @@ export interface CampaignPlan {
   createdAt: string;
   updatedAt: string;
   brief: Brief;
+  options: ChannelOption[];
 }
