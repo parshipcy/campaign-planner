@@ -9,6 +9,7 @@ const ACTION_LABELS: Record<string, string> = {
   asset_regenerated: "Regenerated asset",
   asset_approved: "Approved asset",
   launched: "Launched campaigns",
+  plan_deleted: "Deleted plan",
 };
 
 interface AuditLogProps {

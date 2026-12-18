@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api, ApiError, getStoredUserId, setStoredUserId } from "./api";
 import { AuditLog } from "./AuditLog";
+import { ChatPanel } from "./ChatPanel";
 import { formatInr } from "./estimates";
 import { Drafts } from "./Drafts";
 import { Launch } from "./Launch";
@@ -31,6 +32,7 @@ function App() {
   const [approving, setApproving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
+  const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
   const [confirmingLaunch, setConfirmingLaunch] = useState(false);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
@@ -114,14 +116,13 @@ function App() {
     }
   }
 
-  async function onCreate(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createPlan(nextBrief: Brief) {
     setSaving(true);
     setError(null);
     try {
       const data = await api<{ plan: CampaignPlan }>("/api/plans", {
         method: "POST",
-        body: JSON.stringify(brief),
+        body: JSON.stringify(nextBrief),
       });
       setPlans((current) => [data.plan, ...current]);
       setSelectedPlanId(data.plan.id);
@@ -132,8 +133,18 @@ function App() {
         setBlocked(true);
       }
       setError(err instanceof Error ? err.message : "Could not create plan");
+      throw err;
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function onCreate(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await createPlan(brief);
+    } catch {
+      /* error already shown */
     }
   }
 
@@ -170,7 +181,11 @@ function App() {
     const optionIds = selectedPlan.options
       .filter((option) => option.selected)
       .map((option) => option.id);
-    if (optionIds.length === 0) return;
+    if (optionIds.length === 0) {
+      const err = new Error("Select at least one campaign");
+      setError(err.message);
+      throw err;
+    }
 
     const budgets = Object.fromEntries(
       selectedPlan.options.map((option) => [option.id, option.budget]),
@@ -190,6 +205,7 @@ function App() {
       await loadAudit(data.plan.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not approve plan");
+      throw err;
     } finally {
       setApproving(false);
     }
@@ -208,6 +224,7 @@ function App() {
       await loadAudit(planId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate drafts");
+      throw err;
     } finally {
       setGenerating(false);
     }
@@ -271,8 +288,28 @@ function App() {
       await loadAudit(selectedPlanId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not approve asset");
+      throw err;
     } finally {
       setBusyAssetId(null);
+    }
+  }
+
+  async function deletePlan(planId: string, title: string) {
+    if (!window.confirm(`Delete “${title}”? This cannot be undone.`)) return;
+    setDeletingPlanId(planId);
+    setError(null);
+    try {
+      await api(`/api/plans/${planId}`, { method: "DELETE" });
+      setPlans((current) => current.filter((plan) => plan.id !== planId));
+      if (selectedPlanId === planId) {
+        setSelectedPlanId(null);
+        setAudit([]);
+        setConfirmingLaunch(false);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete plan");
+    } finally {
+      setDeletingPlanId(null);
     }
   }
 
@@ -290,8 +327,18 @@ function App() {
       await loadAudit(selectedPlanId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not launch");
+      throw err;
     } finally {
       setLaunching(false);
+    }
+  }
+
+  async function approveAllAssets() {
+    if (!selectedPlan) return;
+    for (const asset of selectedPlan.assets) {
+      if (!asset.approved) {
+        await approveAsset(asset.id);
+      }
     }
   }
 
@@ -311,9 +358,6 @@ function App() {
         <div>
           <h1>Connected University</h1>
           <p className="subheading">Campaign Planner</p>
-          <p className="demo-tag">
-            Fictional demo · example.edu addresses only
-          </p>
         </div>
         <label className="role-switch">
           Signed in as
@@ -346,14 +390,9 @@ function App() {
           </p>
         </section>
       ) : (
-        <>
+        <div className="workspace">
+          <div className="main-col">
           <Stepper plan={selectedPlan} />
-
-          {!selectedPlan ? (
-            <p className="hint workspace-hint">
-              Create a brief or select a plan to continue the campaign flow.
-            </p>
-          ) : null}
 
           <section className="panel">
             <h2>New brief</h2>
@@ -502,7 +541,7 @@ function App() {
             ) : (
               <ul className="plan-list">
                 {plans.map((plan) => (
-                  <li key={plan.id}>
+                  <li key={plan.id} className="plan-row">
                     <button
                       type="button"
                       className={
@@ -519,12 +558,35 @@ function App() {
                         {formatInr(plan.brief.paidBudget)}
                       </div>
                     </button>
+                    <button
+                      type="button"
+                      className="button-secondary plan-delete"
+                      disabled={deletingPlanId === plan.id}
+                      onClick={() => void deletePlan(plan.id, plan.brief.title)}
+                    >
+                      {deletingPlanId === plan.id ? "Deleting…" : "Delete"}
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
           </section>
-        </>
+          </div>
+
+          <ChatPanel
+            plan={selectedPlan}
+            busy={saving || approving || generating || launching || Boolean(busyAssetId)}
+            onCreate={createPlan}
+            onApprovePlan={async () => {
+              await approvePlan();
+            }}
+            onGenerate={async () => {
+              await generateDrafts();
+            }}
+            onApproveAssets={approveAllAssets}
+            onLaunch={launchPlan}
+          />
+        </div>
       )}
     </div>
   );

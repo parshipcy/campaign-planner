@@ -90,6 +90,30 @@ plansRouter.get("/:id", async (req, res) => {
   res.json({ plan: existing });
 });
 
+plansRouter.delete("/:id", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const result = await mutateDb((db) => {
+    const index = db.plans.findIndex((p) => p.id === req.params.id);
+    if (index < 0) return { status: 404 as const, error: "Plan not found" };
+    const plan = db.plans[index];
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    appendAudit(db, user, "plan_deleted", plan.id);
+    db.plans.splice(index, 1);
+    return { status: 200 as const };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.status(204).send();
+});
+
 plansRouter.post("/", async (req, res) => {
   const user = req.user;
   if (!user) {
