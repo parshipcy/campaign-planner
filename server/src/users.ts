@@ -3,7 +3,7 @@ import type { User } from "./types";
 export const SEED_USERS: User[] = [
   {
     id: "user-maya",
-    email: "maya@example.edu",
+    email: "parship@example.edu",
     name: "Parship Chowdhury",
     role: "marketing",
   },

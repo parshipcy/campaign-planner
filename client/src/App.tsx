@@ -342,7 +342,7 @@ function App() {
           <h2>Planner access denied</h2>
           <p>
             Admissions advisors cannot create or manage campaigns through the UI
-            or API. Switch to a marketing user (maya@example.edu) to continue.
+            or API. Switch to a marketing user (parship@example.edu) to continue.
           </p>
         </section>
       ) : (

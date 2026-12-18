@@ -4,24 +4,29 @@ import type { Database } from "./types";
 import { SEED_USERS } from "./users";
 
 const DATA_DIR = path.join(__dirname, "..", "data");
-const DB_PATH = path.join(DATA_DIR, "db.json");
+
+function dbPath(): string {
+  return process.env.CAMPAIGN_PLANNER_DB ?? path.join(DATA_DIR, "db.json");
+}
 
 function emptyDb(): Database {
   return { users: SEED_USERS, plans: [], audit: [] };
 }
 
 function ensureDbFile(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  const file = dbPath();
+  const dir = path.dirname(file);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
-  if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(DB_PATH, JSON.stringify(emptyDb(), null, 2));
+  if (!fs.existsSync(file)) {
+    fs.writeFileSync(file, JSON.stringify(emptyDb(), null, 2));
   }
 }
 
 export function readDb(): Database {
   ensureDbFile();
-  const parsed = JSON.parse(fs.readFileSync(DB_PATH, "utf8")) as Database;
+  const parsed = JSON.parse(fs.readFileSync(dbPath(), "utf8")) as Database;
   return {
     users: SEED_USERS,
     plans: parsed.plans ?? [],
@@ -36,7 +41,7 @@ export function writeDb(db: Database): void {
     plans: db.plans,
     audit: db.audit,
   };
-  fs.writeFileSync(DB_PATH, JSON.stringify(toSave, null, 2));
+  fs.writeFileSync(dbPath(), JSON.stringify(toSave, null, 2));
 }
 
 let writeChain: Promise<unknown> = Promise.resolve();
