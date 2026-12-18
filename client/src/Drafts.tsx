@@ -1,8 +1,10 @@
 import { useState } from "react";
+import {
+  GOOGLE_DESCRIPTION_LIMIT,
+  GOOGLE_HEADLINE_LIMIT,
+  validateAsset,
+} from "./checks";
 import type { Asset, AssetContent, CampaignPlan, FormField } from "./types";
-
-const GOOGLE_HEADLINE_LIMIT = 30;
-const GOOGLE_DESCRIPTION_LIMIT = 90;
 
 interface DraftsProps {
   plan: CampaignPlan;
@@ -108,6 +110,7 @@ export function Drafts({
           const content = currentContent(asset);
           const isGoogle = asset.channel === "Google Search";
           const busy = busyAssetId === asset.id;
+          const checkErrors = validateAsset({ ...asset, content });
           return (
             <article key={asset.id} className="asset-card">
               <div className="asset-head">
@@ -179,6 +182,14 @@ export function Drafts({
                 </>
               )}
 
+              {checkErrors.length > 0 ? (
+                <ul className="check-errors">
+                  {checkErrors.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              ) : null}
+
               <div className="asset-actions">
                 <button
                   type="button"
@@ -212,7 +223,9 @@ export function Drafts({
                 <button
                   type="button"
                   className="button-secondary"
-                  disabled={locked || busy || asset.approved}
+                  disabled={
+                    locked || busy || asset.approved || checkErrors.length > 0
+                  }
                   onClick={() => onApprove(asset.id)}
                 >
                   {asset.approved ? "Approved" : "Approve asset"}

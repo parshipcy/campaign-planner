@@ -330,6 +330,39 @@ button:disabled {
   width: auto;
 }
 
+.check-errors {
+  margin: 0.4rem 0 0.6rem;
+  padding-left: 1.1rem;
+  color: #b91c1c;
+  font-size: 0.85rem;
+}
+
+.confirm-box {
+  margin-top: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+}
+
+.live-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.live-list li {
+  padding: 0.7rem 0;
+  border-top: 1px solid #e7e5e4;
+  font-size: 0.9rem;
+}
+
+.live-list span {
+  margin-left: 0.4rem;
+  color: #57534e;
+  font-size: 0.8rem;
+}
+
 .asset-actions {
   display: flex;
   flex-wrap: wrap;

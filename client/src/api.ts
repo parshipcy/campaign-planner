@@ -10,10 +10,12 @@ export function setStoredUserId(id: string): void {
 
 export class ApiError extends Error {
   status: number;
+  errors: string[];
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, errors: string[] = []) {
     super(message);
     this.status = status;
+    this.errors = errors;
   }
 }
 
@@ -36,7 +38,14 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
       typeof data.error === "string"
         ? data.error
         : response.statusText;
-    throw new ApiError(message, response.status);
+    const errors =
+      typeof data === "object" &&
+      data !== null &&
+      "errors" in data &&
+      Array.isArray(data.errors)
+        ? data.errors.filter((item): item is string => typeof item === "string")
+        : [];
+    throw new ApiError(message, response.status, errors);
   }
   return data as T;
 }

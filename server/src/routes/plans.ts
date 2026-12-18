@@ -2,6 +2,12 @@ import { randomUUID } from "crypto";
 import { Router } from "express";
 import { appendAudit, touchPlan } from "../audit";
 import {
+  buildLiveSnapshot,
+  launchError,
+  refreshDraftStatus,
+  validateAsset,
+} from "../checks";
+import {
   applyOptionSelection,
   assetMutationError,
   draftGenerationError,
@@ -246,6 +252,7 @@ plansRouter.patch("/:id/assets/:assetId", async (req, res) => {
 
     asset.content = { ...asset.content, ...content };
     asset.approved = false;
+    refreshDraftStatus(plan);
     appendAudit(db, user, "asset_edited", plan.id, asset.id);
     touchPlan(plan);
     return { status: 200 as const, plan };
@@ -275,6 +282,7 @@ plansRouter.post("/:id/assets/:assetId/regenerate", async (req, res) => {
 
     asset.content = regenerateAssetContent(asset, plan.brief);
     asset.approved = false;
+    refreshDraftStatus(plan);
     appendAudit(db, user, "asset_regenerated", plan.id, asset.id);
     touchPlan(plan);
     return { status: 200 as const, plan };
@@ -302,8 +310,60 @@ plansRouter.post("/:id/assets/:assetId/approve", async (req, res) => {
     const asset = plan.assets.find((item) => item.id === req.params.assetId);
     if (!asset) return { status: 404 as const, error: "Asset not found" };
 
+    const errors = validateAsset(asset);
+    if (errors.length > 0) {
+      return {
+        status: 400 as const,
+        error: "Asset failed compliance checks",
+        errors,
+      };
+    }
+
     asset.approved = true;
+    refreshDraftStatus(plan);
     appendAudit(db, user, "asset_approved", plan.id, asset.id);
+    touchPlan(plan);
+    return { status: 200 as const, plan };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({
+      error: result.error,
+      ...("errors" in result ? { errors: result.errors } : {}),
+    });
+    return;
+  }
+  res.json({ plan: result.plan });
+});
+
+plansRouter.post("/:id/launch", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const confirm = Boolean(
+    req.body &&
+      typeof req.body === "object" &&
+      "confirm" in req.body &&
+      (req.body as { confirm: unknown }).confirm === true,
+  );
+
+  const result = await mutateDb((db) => {
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    const error = launchError(plan, confirm);
+    if (error) {
+      const status =
+        plan.status === "launched" ? (409 as const) : (400 as const);
+      return { status, error };
+    }
+
+    plan.status = "launched";
+    plan.launchedAt = new Date().toISOString();
+    plan.live = buildLiveSnapshot(plan);
+    appendAudit(db, user, "launched", plan.id);
     touchPlan(plan);
     return { status: 200 as const, plan };
   });

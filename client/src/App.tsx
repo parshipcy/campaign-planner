@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api, ApiError, getStoredUserId, setStoredUserId } from "./api";
 import { formatInr } from "./estimates";
 import { Drafts } from "./Drafts";
+import { Launch } from "./Launch";
 import { Recommendations } from "./Recommendations";
 import { Stepper } from "./Stepper";
 import type { AssetContent } from "./types";
@@ -30,6 +31,8 @@ function App() {
   const [approving, setApproving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
+  const [launching, setLaunching] = useState(false);
+  const [confirmingLaunch, setConfirmingLaunch] = useState(false);
   const budgetTimers = useRef<Record<string, number>>({});
 
   const selectedPlan =
@@ -78,6 +81,7 @@ function App() {
 
   async function openPlan(planId: string) {
     setError(null);
+    setConfirmingLaunch(false);
     setSelectedPlanId(planId);
     try {
       const data = await api<{ plan: CampaignPlan }>(`/api/plans/${planId}`);
@@ -247,6 +251,24 @@ function App() {
       setError(err instanceof Error ? err.message : "Could not approve asset");
     } finally {
       setBusyAssetId(null);
+    }
+  }
+
+  async function launchPlan() {
+    if (!selectedPlanId) return;
+    setLaunching(true);
+    setError(null);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(
+        `/api/plans/${selectedPlanId}/launch`,
+        { method: "POST", body: JSON.stringify({ confirm: true }) },
+      );
+      replacePlan(data.plan);
+      setConfirmingLaunch(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not launch");
+    } finally {
+      setLaunching(false);
     }
   }
 
@@ -420,6 +442,17 @@ function App() {
               onSave={(assetId, content) => void saveAsset(assetId, content)}
               onRegenerate={(assetId) => void regenerateAsset(assetId)}
               onApprove={(assetId) => void approveAsset(assetId)}
+            />
+          ) : null}
+
+          {selectedPlan && (selectedPlan.assets?.length ?? 0) > 0 ? (
+            <Launch
+              plan={selectedPlan}
+              launching={launching}
+              confirming={confirmingLaunch}
+              onAskConfirm={() => setConfirmingLaunch(true)}
+              onCancel={() => setConfirmingLaunch(false)}
+              onLaunch={() => void launchPlan()}
             />
           ) : null}
 

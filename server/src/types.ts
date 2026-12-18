@@ -67,6 +67,13 @@ export interface AuditEvent {
   timestamp: string;
 }
 
+export interface LiveCampaign {
+  channel: string;
+  kind: AssetKind;
+  budget: number;
+  headline: string;
+}
+
 export interface CampaignPlan {
   id: string;
   status: PlanStatus;
@@ -76,6 +83,8 @@ export interface CampaignPlan {
   brief: Brief;
   options: ChannelOption[];
   assets: Asset[];
+  launchedAt?: string;
+  live?: LiveCampaign[];
 }
 
 export interface Database {
