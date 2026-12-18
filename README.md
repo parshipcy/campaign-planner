@@ -4,9 +4,7 @@ A prototype planner for **Connected University**. Marketing writes a brief, pick
 
 ## Demo
 
-<video src="assets/demo.mp4" controls width="720"></video>
-
-[Watch the demo](assets/demo.mp4)
+[Watch the demo](https://drive.google.com/file/d/1apVdUqtLGynLSVVX5vRCsN8zUWdDp_Pl/view?usp=sharing)
 
 ## Run locally
 
