@@ -25,6 +25,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [approving, setApproving] = useState(false);
   const budgetTimers = useRef<Record<string, number>>({});
 
   const selectedPlan =
@@ -137,6 +138,34 @@ function App() {
         option.id === optionId ? { ...option, budget } : option,
       ),
     });
+  }
+
+  async function approvePlan() {
+    if (!selectedPlan) return;
+    const optionIds = selectedPlan.options
+      .filter((option) => option.selected)
+      .map((option) => option.id);
+    if (optionIds.length === 0) return;
+
+    const budgets = Object.fromEntries(
+      selectedPlan.options.map((option) => [option.id, option.budget]),
+    );
+    Object.values(budgetTimers.current).forEach((timer) =>
+      window.clearTimeout(timer),
+    );
+    setApproving(true);
+    setError(null);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(
+        `/api/plans/${selectedPlan.id}/approve-plan`,
+        { method: "POST", body: JSON.stringify({ optionIds, budgets }) },
+      );
+      replacePlan(data.plan);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not approve plan");
+    } finally {
+      setApproving(false);
+    }
   }
 
   function onSelectedLocal(optionId: string, selected: boolean) {
@@ -281,6 +310,8 @@ function App() {
           {selectedPlan && selectedPlan.options?.length > 0 ? (
             <Recommendations
               plan={selectedPlan}
+              approving={approving}
+              onApprove={() => void approvePlan()}
               onToggle={(optionId, selected) => {
                 onSelectedLocal(optionId, selected);
                 void patchOption(optionId, { selected });

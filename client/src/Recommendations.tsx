@@ -8,20 +8,26 @@ import type { CampaignPlan } from "./types";
 
 interface RecommendationsProps {
   plan: CampaignPlan;
+  approving: boolean;
   onToggle: (optionId: string, selected: boolean) => void;
   onBudget: (optionId: string, budget: number) => void;
+  onApprove: () => void;
 }
 
 export function Recommendations({
   plan,
+  approving,
   onToggle,
   onBudget,
+  onApprove,
 }: RecommendationsProps) {
   const selectedRegs = selectedRegistrationTotal(plan.options);
   const selectedBudget = selectedBudgetTotal(plan.options);
   const goal = plan.brief.registrationGoal;
   const gap = goal - selectedRegs;
   const onTrack = selectedRegs >= goal;
+  const selectedCount = plan.options.filter((option) => option.selected).length;
+  const locked = plan.status !== "draft";
 
   return (
     <section className="panel">
@@ -43,7 +49,7 @@ export function Recommendations({
                 <input
                   type="checkbox"
                   checked={option.selected}
-                  disabled={plan.status !== "draft"}
+                  disabled={locked}
                   aria-label={`Select ${option.channel}`}
                   onChange={(e) => onToggle(option.id, e.target.checked)}
                 />
@@ -62,7 +68,7 @@ export function Recommendations({
                   type="number"
                   min={0}
                   value={option.budget}
-                  disabled={plan.status !== "draft"}
+                  disabled={locked}
                   onChange={(e) => onBudget(option.id, Number(e.target.value))}
                 />
               </label>
@@ -88,6 +94,31 @@ export function Recommendations({
             : `Short of goal by ${gap} registrations. Select more channels or raise budgets.`}
         </div>
       </div>
+
+      {locked ? (
+        <p className="lock-note">
+          Plan approved. Channel mix and budgets are locked.
+        </p>
+      ) : (
+        <div className="approve-row">
+          <button
+            type="button"
+            disabled={approving || selectedCount === 0}
+            onClick={onApprove}
+          >
+            {approving ? "Approving…" : "Approve plan"}
+          </button>
+          {selectedCount === 0 ? (
+            <span className="hint inline-hint">
+              Select at least one campaign to approve.
+            </span>
+          ) : (
+            <span className="hint inline-hint">
+              {selectedCount} campaign{selectedCount === 1 ? "" : "s"} selected.
+            </span>
+          )}
+        </div>
+      )}
     </section>
   );
 }

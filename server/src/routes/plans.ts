@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { Router } from "express";
 import { appendAudit, touchPlan } from "../audit";
+import { applyOptionSelection, planApprovalError } from "../gates";
 import { generateRecommendations } from "../recommend";
 import { mutateDb, readDb } from "../store";
 import type { Brief, CampaignPlan, ChannelOption } from "../types";
@@ -134,6 +135,90 @@ plansRouter.patch("/:id/options/:optionId", async (req, res) => {
   }
   res.json({ plan: result.plan });
 });
+
+plansRouter.post("/:id/approve-plan", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const parsed = parseApproveBody(req.body);
+  if (parsed === "invalid") {
+    res.status(400).json({ error: "Invalid approval payload" });
+    return;
+  }
+
+  const result = await mutateDb((db) => {
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    if (plan.status !== "draft") {
+      return {
+        status: 409 as const,
+        error: "Plan can only be approved from draft",
+      };
+    }
+
+    if (parsed.optionIds) {
+      const selectionError = applyOptionSelection(
+        plan,
+        parsed.optionIds,
+        parsed.budgets,
+      );
+      if (selectionError) {
+        return { status: 400 as const, error: selectionError };
+      }
+    }
+
+    const error = planApprovalError(plan);
+    if (error) {
+      return { status: 400 as const, error };
+    }
+
+    plan.status = "plan_approved";
+    appendAudit(db, user, "plan_approved", plan.id);
+    touchPlan(plan);
+    return { status: 200 as const, plan };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json({ plan: result.plan });
+});
+
+function parseApproveBody(
+  body: unknown,
+):
+  | { optionIds: string[] | null; budgets?: Record<string, number> }
+  | "invalid" {
+  if (!body || typeof body !== "object") {
+    return { optionIds: null };
+  }
+  const raw = body as Record<string, unknown>;
+  let optionIds: string[] | null = null;
+  if ("optionIds" in raw) {
+    const ids = raw.optionIds;
+    if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string")) {
+      return "invalid";
+    }
+    optionIds = ids;
+  }
+  if (!("budgets" in raw)) {
+    return { optionIds };
+  }
+  if (!raw.budgets || typeof raw.budgets !== "object") return "invalid";
+  const budgets: Record<string, number> = {};
+  for (const [id, amount] of Object.entries(
+    raw.budgets as Record<string, unknown>,
+  )) {
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value < 0) return "invalid";
+    budgets[id] = value;
+  }
+  return { optionIds, budgets };
+}
 
 function parseOptionPatch(
   body: unknown,
