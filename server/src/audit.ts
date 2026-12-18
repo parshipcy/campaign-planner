@@ -1,5 +1,11 @@
 import { randomUUID } from "crypto";
 import type { AuditEvent, CampaignPlan, Database, User } from "./types";
+import { findUser } from "./users";
+
+export interface AuditEventView extends AuditEvent {
+  userName: string;
+  userEmail: string;
+}
 
 export function appendAudit(
   db: Database,
@@ -23,4 +29,19 @@ export function appendAudit(
 
 export function touchPlan(plan: CampaignPlan): void {
   plan.updatedAt = new Date().toISOString();
+}
+
+export function listPlanAudit(db: Database, planId: string): AuditEventView[] {
+  return db.audit
+    .filter((event) => event.planId === planId)
+    .slice()
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    .map((event) => {
+      const user = findUser(event.userId);
+      return {
+        ...event,
+        userName: user?.name ?? event.userId,
+        userEmail: user?.email ?? "",
+      };
+    });
 }

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api, ApiError, getStoredUserId, setStoredUserId } from "./api";
+import { AuditLog } from "./AuditLog";
 import { formatInr } from "./estimates";
 import { Drafts } from "./Drafts";
 import { Launch } from "./Launch";
 import { Recommendations } from "./Recommendations";
 import { Stepper } from "./Stepper";
-import type { AssetContent } from "./types";
-import type { Brief, CampaignPlan, User } from "./types";
+import type { AssetContent, AuditEvent, Brief, CampaignPlan, User } from "./types";
 import "./App.css";
 
 const emptyBrief: Brief = {
@@ -33,6 +33,7 @@ function App() {
   const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
   const [confirmingLaunch, setConfirmingLaunch] = useState(false);
+  const [audit, setAudit] = useState<AuditEvent[]>([]);
   const budgetTimers = useRef<Record<string, number>>({});
 
   const selectedPlan =
@@ -55,6 +56,7 @@ function App() {
         setBlocked(true);
         setPlans([]);
         setSelectedPlanId(null);
+        setAudit([]);
         return;
       }
       const data = await api<{ plans: CampaignPlan[] }>("/api/plans");
@@ -64,6 +66,7 @@ function App() {
         setBlocked(true);
         setPlans([]);
         setSelectedPlanId(null);
+        setAudit([]);
         return;
       }
       setError(err instanceof Error ? err.message : "Failed to load");
@@ -78,6 +81,17 @@ function App() {
       });
     void loadSession(getStoredUserId());
   }, []);
+
+  async function loadAudit(planId: string) {
+    try {
+      const data = await api<{ events: AuditEvent[] }>(
+        `/api/plans/${planId}/audit`,
+      );
+      setAudit(data.events);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load audit");
+    }
+  }
 
   async function openPlan(planId: string) {
     setError(null);
@@ -94,6 +108,7 @@ function App() {
         }
         return [data.plan, ...current];
       });
+      await loadAudit(planId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load plan");
     }
@@ -111,6 +126,7 @@ function App() {
       setPlans((current) => [data.plan, ...current]);
       setSelectedPlanId(data.plan.id);
       setBrief({ ...emptyBrief, title: "" });
+      await loadAudit(data.plan.id);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
         setBlocked(true);
@@ -133,6 +149,7 @@ function App() {
         { method: "PATCH", body: JSON.stringify(body) },
       );
       replacePlan(data.plan);
+      await loadAudit(selectedPlanId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update option");
     }
@@ -170,6 +187,7 @@ function App() {
       );
       replacePlan(data.plan);
       await generateDrafts(data.plan.id);
+      await loadAudit(data.plan.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not approve plan");
     } finally {
@@ -187,6 +205,7 @@ function App() {
         { method: "POST" },
       );
       replacePlan(data.plan);
+      await loadAudit(planId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate drafts");
     } finally {
@@ -211,6 +230,7 @@ function App() {
         },
       );
       replacePlan(data.plan);
+      await loadAudit(selectedPlanId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save asset");
     } finally {
@@ -228,6 +248,7 @@ function App() {
         { method: "POST" },
       );
       replacePlan(data.plan);
+      await loadAudit(selectedPlanId);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not regenerate asset",
@@ -247,6 +268,7 @@ function App() {
         { method: "POST" },
       );
       replacePlan(data.plan);
+      await loadAudit(selectedPlanId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not approve asset");
     } finally {
@@ -265,6 +287,7 @@ function App() {
       );
       replacePlan(data.plan);
       setConfirmingLaunch(false);
+      await loadAudit(selectedPlanId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not launch");
     } finally {
@@ -288,6 +311,9 @@ function App() {
         <div>
           <h1>Connected University</h1>
           <p className="subheading">Campaign Planner</p>
+          <p className="demo-tag">
+            Fictional demo · example.edu addresses only
+          </p>
         </div>
         <label className="role-switch">
           Signed in as
@@ -301,22 +327,33 @@ function App() {
               </option>
             ))}
           </select>
+          {user ? <span className="user-email">{user.email}</span> : null}
         </label>
       </header>
 
-      {error ? <p className="error">{error}</p> : null}
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      ) : null}
 
       {blocked ? (
         <section className="panel blocked">
           <h2>Planner access denied</h2>
           <p>
-            Admissions advisors cannot create or manage campaigns. Switch to a
-            marketing user to continue.
+            Admissions advisors cannot create or manage campaigns through the UI
+            or API. Switch to a marketing user (maya@example.edu) to continue.
           </p>
         </section>
       ) : (
         <>
           <Stepper plan={selectedPlan} />
+
+          {!selectedPlan ? (
+            <p className="hint workspace-hint">
+              Create a brief or select a plan to continue the campaign flow.
+            </p>
+          ) : null}
 
           <section className="panel">
             <h2>New brief</h2>
@@ -455,6 +492,8 @@ function App() {
               onLaunch={() => void launchPlan()}
             />
           ) : null}
+
+          {selectedPlan ? <AuditLog events={audit} /> : null}
 
           <section className="panel">
             <h2>Plans</h2>

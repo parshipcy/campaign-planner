@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { Router } from "express";
-import { appendAudit, touchPlan } from "../audit";
+import { appendAudit, listPlanAudit, touchPlan } from "../audit";
 import {
   buildLiveSnapshot,
   launchError,
@@ -48,7 +48,20 @@ function parseBrief(body: unknown): Brief | null {
 
 plansRouter.get("/", (_req, res) => {
   const db = readDb();
-  res.json({ plans: db.plans });
+  const plans = [...db.plans].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
+  res.json({ plans });
+});
+
+plansRouter.get("/:id/audit", (req, res) => {
+  const db = readDb();
+  const plan = db.plans.find((p) => p.id === req.params.id);
+  if (!plan) {
+    res.status(404).json({ error: "Plan not found" });
+    return;
+  }
+  res.json({ events: listPlanAudit(db, plan.id) });
 });
 
 plansRouter.get("/:id", async (req, res) => {

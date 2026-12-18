@@ -57,6 +57,18 @@ export interface Asset {
   approved: boolean;
 }
 
+export interface AuditEvent {
+  id: string;
+  userId: string;
+  role: Role;
+  action: string;
+  planId: string;
+  assetId: string | null;
+  timestamp: string;
+  userName: string;
+  userEmail: string;
+}
+
 export interface LiveCampaign {
   channel: string;
   kind: AssetKind;

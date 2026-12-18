@@ -38,6 +38,31 @@ h1 {
   color: #57534e;
 }
 
+.demo-tag {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: #78716c;
+}
+
+.user-email {
+  color: #57534e;
+  font-size: 0.75rem;
+}
+
+.error-banner {
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+
+.workspace-hint {
+  margin-bottom: 1rem;
+}
+
 .role-switch {
   display: flex;
   flex-direction: column;
@@ -391,6 +416,27 @@ button:disabled {
 
 .plan-link.current-plan {
   background: #f5f1ea;
+}
+
+.audit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.audit-list li {
+  padding: 0.65rem 0;
+  border-top: 1px solid #e7e5e4;
+}
+
+.audit-action {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.audit-meta {
+  font-size: 0.8rem;
+  color: #57534e;
 }
 
 @media (max-width: 640px) {
