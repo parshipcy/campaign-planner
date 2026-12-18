@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api, ApiError, getStoredUserId, setStoredUserId } from "./api";
 import { formatInr } from "./estimates";
+import { Drafts } from "./Drafts";
 import { Recommendations } from "./Recommendations";
 import { Stepper } from "./Stepper";
+import type { AssetContent } from "./types";
 import type { Brief, CampaignPlan, User } from "./types";
 import "./App.css";
 
@@ -26,6 +28,8 @@ function App() {
   const [blocked, setBlocked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [busyAssetId, setBusyAssetId] = useState<string | null>(null);
   const budgetTimers = useRef<Record<string, number>>({});
 
   const selectedPlan =
@@ -161,10 +165,88 @@ function App() {
         { method: "POST", body: JSON.stringify({ optionIds, budgets }) },
       );
       replacePlan(data.plan);
+      await generateDrafts(data.plan.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not approve plan");
     } finally {
       setApproving(false);
+    }
+  }
+
+  async function generateDrafts(planId = selectedPlanId) {
+    if (!planId) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(
+        `/api/plans/${planId}/generate-drafts`,
+        { method: "POST" },
+      );
+      replacePlan(data.plan);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not generate drafts");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function saveAsset(assetId: string, content: AssetContent) {
+    if (!selectedPlanId) return;
+    setBusyAssetId(assetId);
+    setError(null);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(
+        `/api/plans/${selectedPlanId}/assets/${assetId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            headline: content.headline,
+            description: content.description,
+            body: content.body,
+          }),
+        },
+      );
+      replacePlan(data.plan);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save asset");
+    } finally {
+      setBusyAssetId(null);
+    }
+  }
+
+  async function regenerateAsset(assetId: string) {
+    if (!selectedPlanId) return;
+    setBusyAssetId(assetId);
+    setError(null);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(
+        `/api/plans/${selectedPlanId}/assets/${assetId}/regenerate`,
+        { method: "POST" },
+      );
+      replacePlan(data.plan);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not regenerate asset",
+      );
+    } finally {
+      setBusyAssetId(null);
+    }
+  }
+
+  async function approveAsset(assetId: string) {
+    if (!selectedPlanId) return;
+    setBusyAssetId(assetId);
+    setError(null);
+    try {
+      const data = await api<{ plan: CampaignPlan }>(
+        `/api/plans/${selectedPlanId}/assets/${assetId}/approve`,
+        { method: "POST" },
+      );
+      replacePlan(data.plan);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not approve asset");
+    } finally {
+      setBusyAssetId(null);
     }
   }
 
@@ -324,6 +406,20 @@ function App() {
                   void patchOption(optionId, { budget });
                 }, 400);
               }}
+            />
+          ) : null}
+
+          {selectedPlan &&
+          (selectedPlan.status === "plan_approved" ||
+            (selectedPlan.assets?.length ?? 0) > 0) ? (
+            <Drafts
+              plan={selectedPlan}
+              generating={generating}
+              busyAssetId={busyAssetId}
+              onGenerate={() => void generateDrafts()}
+              onSave={(assetId, content) => void saveAsset(assetId, content)}
+              onRegenerate={(assetId) => void regenerateAsset(assetId)}
+              onApprove={(assetId) => void approveAsset(assetId)}
             />
           ) : null}
 

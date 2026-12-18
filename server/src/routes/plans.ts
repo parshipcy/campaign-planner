@@ -1,10 +1,16 @@
 import { randomUUID } from "crypto";
 import { Router } from "express";
 import { appendAudit, touchPlan } from "../audit";
-import { applyOptionSelection, planApprovalError } from "../gates";
+import {
+  applyOptionSelection,
+  assetMutationError,
+  draftGenerationError,
+  planApprovalError,
+} from "../gates";
+import { buildDraftAssets, regenerateAssetContent } from "../generator";
 import { generateRecommendations } from "../recommend";
 import { mutateDb, readDb } from "../store";
-import type { Brief, CampaignPlan, ChannelOption } from "../types";
+import type { AssetContent, Brief, CampaignPlan, ChannelOption } from "../types";
 
 export const plansRouter = Router();
 
@@ -187,6 +193,153 @@ plansRouter.post("/:id/approve-plan", async (req, res) => {
   }
   res.json({ plan: result.plan });
 });
+
+plansRouter.post("/:id/generate-drafts", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const result = await mutateDb((db) => {
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    const error = draftGenerationError(plan);
+    if (error) {
+      const status = plan.status === "draft" ? (400 as const) : (409 as const);
+      return { status, error };
+    }
+    plan.assets = buildDraftAssets(plan);
+    plan.status = "assets_drafted";
+    appendAudit(db, user, "drafts_generated", plan.id);
+    touchPlan(plan);
+    return { status: 200 as const, plan };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json({ plan: result.plan });
+});
+
+plansRouter.patch("/:id/assets/:assetId", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const content = parseAssetContent(req.body);
+  if (!content) {
+    res.status(400).json({ error: "Invalid asset content" });
+    return;
+  }
+
+  const result = await mutateDb((db) => {
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    const locked = assetMutationError(plan);
+    if (locked) return { status: 409 as const, error: locked };
+    const asset = plan.assets.find((item) => item.id === req.params.assetId);
+    if (!asset) return { status: 404 as const, error: "Asset not found" };
+
+    asset.content = { ...asset.content, ...content };
+    asset.approved = false;
+    appendAudit(db, user, "asset_edited", plan.id, asset.id);
+    touchPlan(plan);
+    return { status: 200 as const, plan };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json({ plan: result.plan });
+});
+
+plansRouter.post("/:id/assets/:assetId/regenerate", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const result = await mutateDb((db) => {
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    const locked = assetMutationError(plan);
+    if (locked) return { status: 409 as const, error: locked };
+    const asset = plan.assets.find((item) => item.id === req.params.assetId);
+    if (!asset) return { status: 404 as const, error: "Asset not found" };
+
+    asset.content = regenerateAssetContent(asset, plan.brief);
+    asset.approved = false;
+    appendAudit(db, user, "asset_regenerated", plan.id, asset.id);
+    touchPlan(plan);
+    return { status: 200 as const, plan };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json({ plan: result.plan });
+});
+
+plansRouter.post("/:id/assets/:assetId/approve", async (req, res) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const result = await mutateDb((db) => {
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) return { status: 404 as const, error: "Plan not found" };
+    const locked = assetMutationError(plan);
+    if (locked) return { status: 409 as const, error: locked };
+    const asset = plan.assets.find((item) => item.id === req.params.assetId);
+    if (!asset) return { status: 404 as const, error: "Asset not found" };
+
+    asset.approved = true;
+    appendAudit(db, user, "asset_approved", plan.id, asset.id);
+    touchPlan(plan);
+    return { status: 200 as const, plan };
+  });
+
+  if (result.status !== 200) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json({ plan: result.plan });
+});
+
+function parseAssetContent(body: unknown): Partial<AssetContent> | null {
+  if (!body || typeof body !== "object") return null;
+  const raw = body as Record<string, unknown>;
+  const content: Partial<AssetContent> = {};
+  if ("headline" in raw) {
+    if (typeof raw.headline !== "string") return null;
+    content.headline = raw.headline;
+  }
+  if ("description" in raw) {
+    if (typeof raw.description !== "string") return null;
+    content.description = raw.description;
+  }
+  if ("body" in raw) {
+    if (typeof raw.body !== "string") return null;
+    content.body = raw.body;
+  }
+  if (
+    content.headline === undefined &&
+    content.description === undefined &&
+    content.body === undefined
+  ) {
+    return null;
+  }
+  return content;
+}
 
 function parseApproveBody(
   body: unknown,

@@ -34,6 +34,29 @@ export interface ChannelOption {
   selected: boolean;
 }
 
+export type AssetKind = "ad" | "landing" | "form";
+
+export interface FormField {
+  name: string;
+  type: string;
+  required: boolean;
+}
+
+export interface AssetContent {
+  headline: string;
+  description: string;
+  body: string;
+  fields: FormField[];
+}
+
+export interface Asset {
+  id: string;
+  kind: AssetKind;
+  channel: string | null;
+  content: AssetContent;
+  approved: boolean;
+}
+
 export interface CampaignPlan {
   id: string;
   status: PlanStatus;
@@ -42,4 +65,5 @@ export interface CampaignPlan {
   updatedAt: string;
   brief: Brief;
   options: ChannelOption[];
+  assets: Asset[];
 }

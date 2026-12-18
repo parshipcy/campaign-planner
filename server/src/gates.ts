@@ -34,3 +34,26 @@ export function planApprovalError(plan: CampaignPlan): string | null {
   }
   return null;
 }
+
+export function draftGenerationError(plan: CampaignPlan): string | null {
+  if (plan.status === "draft") {
+    return "Approve the plan before generating drafts";
+  }
+  if (plan.status !== "plan_approved") {
+    return "Drafts already generated";
+  }
+  if (!plan.options.some((option) => option.selected)) {
+    return "Select at least one campaign";
+  }
+  return null;
+}
+
+export function assetMutationError(plan: CampaignPlan): string | null {
+  if (plan.status === "draft" || plan.status === "plan_approved") {
+    return "Generate drafts before editing assets";
+  }
+  if (plan.status === "launched") {
+    return "Launched campaigns cannot be edited";
+  }
+  return null;
+}
