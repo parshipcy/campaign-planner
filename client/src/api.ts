@@ -1,4 +1,5 @@
 const USER_KEY = "campaign-planner-user-id";
+const API_BASE = String(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 export function getStoredUserId(): string {
   return localStorage.getItem(USER_KEY) ?? "user-maya";
@@ -20,7 +21,7 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",

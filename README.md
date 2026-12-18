@@ -22,6 +22,16 @@ Open [http://localhost:5173](http://localhost:5173). The Vite app proxies `/api`
 
 Tests: `cd server && npm test`
 
+## Deploy (Render)
+
+API and UI are both on Render.
+
+**Web Service (API)** - root `server`, build `npm install && npm run build`, start `npm start`. Health: `https://campaign-planner-s1uw.onrender.com/api/health`.
+
+**Static Site (UI)** - root `client`, build `npm install && npm run build`, publish `dist`. Production builds read `client/.env.production` (`VITE_API_URL` points at the Web Service). Local `npm run dev` leaves that unset and still uses the Vite `/api` proxy.
+
+Plans in `db.json` reset when the free Web Service sleeps or redeploys. First request after idle can take ~30s.
+
 ## Demo users
 
 Switch users in the header. Auth is the `x-user-id` header, not a real login.
